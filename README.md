@@ -168,6 +168,41 @@ Rank	Destination	International
 - [x] 9	 Portugal	―	9.6 million	6.5 million	24.5 million	―	Increase 48.4
 - [x] 10	 Netherlands	15.9 million	6.2 million	7.3 million	20.1 million	Increase 155	Decrease 14.0
 
+
+#### 2027, 8.27-11.01 (66 days)
+- 天津 8.27-11.01 (50 days)
+- 北京 9.7-9.10  (4 days)
+- 西安 10.9-10.13  (5 days)
+- 兰州 10.14-10.15 (2 days)
+- 乌鲁木齐 10.16-10.19 (3 days)
+- 拉萨 10.20-10.21 (2 days)
+- 银川 10.16-10.19 (3 days)
+- 西宁 10.20-10.21 (2 days)
+
+
+#### 2027, 5.21-6.22 (33 days)
+- Turkey
+  - Istanbul
+- Georgia (对中国护照已免签30天, GC 90天)
+  - Tbilisi
+- Armenia (互免普通护照签证)
+  - Yerevan
+- Azerbaijan
+  - Baku
+
+- Belarus (互免普通护照签证)
+  - Minsk (9.24-9.25)
+- Moldova (电子签)
+  - Chișinău
+- Ukraine (电子签)
+  - Kyiv
+- Russia (电子签)
+  - Moscow
+
+- Serbia (China) 2 days
+  - Belgrade (1.3-1.5)
+
+
 #### 2026, 8.27-11.01 (66 days)
 - 天津 8.27-11.01 (50 days)
 - 北京 9.7-9.10  (4 days)
@@ -175,50 +210,6 @@ Rank	Destination	International
 - 兰州 10.14-10.15 (2 days)
 - 成都 10.16-10.19 (3 days)
 - 重庆 10.20-10.21 (2 days)
-
-
-#### 2026, 7.21-8.22 (33 days)
-- Turkey
-  - Istanbul
-
-- Malta
-- Finland
-  - Rovaniemi
-  - Helsinki
-- Georgia (对中国护照已免签30天, GC 90天)
-  - Tbilisi
-- Armenia (互免普通护照签证)
-  - Yerevan
-
-
-- Liechtenstein 5.17
-- Germany
-  - Munich 5.17
-  - Neuschwanstein Castle 5.17
-  - Rothenburg ob der Tauber
-  - Stuttgart
-  - Frankfurt
-- Austria
-  - Hallstatt 5.18
-- Czech Republic
-  - Český Krumlov 5.19
-  - Prague 5.20
-
-
-- Belarus (互免普通护照签证)
-  - Minsk (9.24-9.25)
-- Hungary
-  - Budapest (9.12-9.13)
-
-
-
-
-- Moldova (电子签)
-  - Chișinău
-- Ukraine (电子签)
-  - Kyiv
-- Russia (电子签)
-  - Moscow
 
 #### 2026, 4.18-5.23 (35 days)
 - Spain
