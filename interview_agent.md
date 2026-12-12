@@ -665,3 +665,122 @@ Good design rules:
 To put it in context: `CLAUDE.md` is the always‑on project baseline. Hooks enforce gates along the lifecycle. A Skill is an on‑demand, task‑focused capability bundle with its own supporting assets.
 
 
+## 两个可靠性问题，一条逻辑线
+
+**模型机制（注意力分配 / 概率采样）→ 现象 → 类型 → 分层解法 → 工程兜底**
+
+**核心判断（务必记牢）**：上下文漂移和工具调用幻觉都是概率生成模型的固有特性，它们并非 bug。工程上无法 “消除”，只能靠约束和兜底。
+
+表格
+
+|  | 上下文漂移 | 工具调用幻觉 |
+| --- | --- | --- |
+| 出问题的维度 | 时间轴：跨步累积 | 动作轴：单步选择 |
+| 机制根因 | 注意力近因效应 + 中间结果抢焦点 | 概率采样预测工具名 + 结构约束不足 |
+| 一句话本质 | 原目标在注意力分配中逐渐失焦 | 概率生成遇到结构性约束不足 |
+| 主解 | 检查点 + 压缩 + Re-Planning（控注意力） | 描述结构化 + Schema + 必要性判断（控约束） |
+
+---
+
+## 一、上下文漂移
+
+**现象**：让它分析销售下滑原因，结果它先修格式、又查文档、再跑去做竞品分析，10 步走完原任务一字未动。它并非变傻，只是每一步都在选 “当前上下文下最合理的下一步”，而 “最合理” 不等于 “最符合原始目标”。
+
+**根因（两句）**
+
+1. **近因效应**：Self-Attention 权重不均匀，越近的 Token 权重越高。原始指令在最前面，中间隔着大量中间结果，到后面几步它的注意力占比已被稀释。它并未忘记目标，只是目标在注意力里占比越来越低。
+2. **中间结果抢焦点**：每一步输出都追加进上下文，日志、查到的文档内容本身就是新刺激。上下文越长干扰越多，原始目标越被淹没。
+3. 这和 Lost in the Middle 同源：原目标恰好被推到 “中间或开头” 的低关注区。
+
+**三种模式（记忆锚：换了目标、换了主次、换了写法）**
+
+- **目标漂移**：从任务 A 滑到任务 B，原目标被新刺激完全替代。
+- **优先级漂移**：任务没变但主次倒置，支线（修格式）吃掉大半步骤，主线（找原因）没推进。
+- **风格漂移**：目标和优先级都对，输出形式变了（开头 JSON，后来大段自然语言）。最隐蔽，不影响完成度但影响下游消费。
+
+**三个检测信号**
+
+- 连续两步动作与原始目标无直接关联
+- 步骤重复率高（反复修格式 = 卡在子任务里）
+- 跑了 N 步，目标完成度仍为 0%
+
+**工程做法**：每执行 K 步，把当前状态 + 原始目标丢给模型判断 “是否还在朝目标前进”。成本很低，但能抓住绝大多数漂移。
+
+**三层解法（从简到难，每层都有代价）**
+
+表格
+
+| 层 | 做法 | 适用 | 代价 |
+| --- | --- | --- | --- |
+| 1 | 任务分解 + 子目标检查点 | 大部分场景，最简单也最有效 | 需提前设计分解策略，简单任务上属额外开销 |
+| 2 | 上下文压缩，只留关键信息 | 超长任务 | 压缩丢细节，摘要可能不够精确 |
+| 3 | 每 N 步定期 Re-Planning 航向校正 | 长任务 | 多一次 LLM 调用（延迟 + 成本），但远低于跑偏重来的成本 |
+
+---
+
+## 二、工具调用幻觉
+
+**先记住一句关键事实**：模型选工具时，实际上是在按概率预测 “下一个最可能的工具名”，并非在列表里查表匹配。约束不足时猜错，就表现为幻觉。
+
+**三种类型 + 对症解法**
+
+表格
+
+| 类型 | 表现 | 根因 | 解法 |
+| --- | --- | --- | --- |
+| Type 1 调不存在的工具 | 工具列表里只有 `search_database`，它调 `search_api` | 工具描述与任务描述之间有语义缝隙，模型 “编” 了个合理名字 | 描述结构化：写清边界（“仅支持 SQL，不支持 API 调用”）+ few-shot 示例 + 调用前白名单校验 |
+| Type 2 参数类型 / 格式错 | 要 `YYYY-MM-DD`，传 `"上周五"`；要 integer，传 `"十个"` | Schema 未声明类型与格式约束，模型按自然语言习惯填 | 每个参数配 JSON Schema（类型、枚举、格式、必填）+ 结构化输出（`tool_choice` / `response_format`）+ 调用前校验不通过就重试 |
+| Type 3 无意义调用 | 用户说 “你好”，它调 `search_web` 搜问候语 | 训练信号让模型过度倾向用工具 | 显式提供 “无需调用工具” 选项 + 调用前必要性判断（闲聊 / 确认 / 总结直接答）+ 单轮调用次数阈值触发人工确认 |
+
+**通用三段式防线（不解决根因，但拦住后果）**
+
+- **调用前**：工具名是否在注册列表、参数是否符合 Schema、是否具备调用必要性
+- **调用中**：超时与异常捕获，**不要把原始错误裸抛给模型**（易触发下一轮幻觉），转成结构化错误信息
+- **调用后**：结果格式校验，异常结果重试 2–3 次，超过则降级处理
+
+**记忆句**：根因靠工具描述和参数约束解决，兜底靠全流程校验保障。
+
+---
+
+## 面试答题（中文口述精简版）
+
+我认为 Agent 最核心的可靠性问题是上下文漂移和工具调用幻觉。
+
+**上下文漂移的根因在注意力机制**：上下文越长，原始目标在注意力分配中的占比越低，被近因效应和中间结果的干扰带偏。我的解法分层处理：短任务用任务分解加子目标检查点，长任务加定期 Re-Planning 做航向校正，超长任务用上下文压缩控制干扰信息量。同时每 K 步做一次 “是否还在朝目标前进” 的轻量判断，作为漂移检测信号。
+
+**工具调用幻觉的根因在概率生成**：模型选工具是预测下一个最可能的工具名，不是查表，约束不足就会猜错。我按类型对症：调错工具靠工具描述结构化和白名单，参数错误靠 JSON Schema 和结构化输出，无意义调用靠必要性判断和 “不调工具” 选项。再叠加调用前、中、后三段式校验做兜底。
+
+这两个问题的共同点是：**都是概率生成模型的固有特性，不是 bug，必须在工程层面做约束和兜底**—— 不指望消除，只求可控、可检测、可回滚。
+
+---
+
+## English (spoken interview version)
+
+I see two core reliability problems in agents: context drift and tool-calling hallucination.
+
+Context drift is rooted in attention. As the context grows, the original goal occupies a smaller share of the attention distribution — recency bias favors recent tokens, and every intermediate result appended to the context becomes a new competing stimulus. It's the same family of problem as lost-in-the-middle: the original instruction ends up in the low-attention zone. It shows up in three modes: goal drift, where the agent slides from task A to task B; priority drift, where the main line and side branches invert; and style drift, which is the most insidious because output format changes without breaking task completion. I detect it with three cheap signals — action-to-goal relevance over consecutive steps, step repetition rate, and goal completion percentage — plus a periodic check that asks the model whether it's still moving toward the original objective. Then I fix it in layers: task decomposition with sub-goal checkpoints for short tasks, periodic re-planning as course correction for long tasks, and context compression for very long ones, each with its own cost.
+
+Tool-calling hallucination is rooted in probabilistic generation. The model isn't looking up the best tool in a table — it's predicting the next most likely tool name, so weak constraints turn into guesses. Three types, three fixes. Calling a nonexistent tool comes from a semantic gap between tool and task descriptions, fixed by structured descriptions with explicit boundaries, few-shot examples and a whitelist check. Wrong argument types come from unstated schema constraints, fixed with JSON schema per parameter plus structured output and pre-call validation. Pointless calls come from an over-eager tool-using bias, fixed by offering an explicit "no tool needed" option, an intent-necessity check, and a per-turn call threshold that triggers human confirmation. On top of that I run a three-stage guardrail: validate before the call, catch timeouts and return structured errors rather than raw exceptions mid-call — raw errors tend to trigger another hallucination round — and validate the response format afterward with 2–3 retries before degrading.
+
+The common thread: both are inherent properties of probabilistic models, not bugs. You don't eliminate them; you constrain the root cause and catch the consequences.
+
+---
+
+## 记忆框架：共性 + 差异
+
+**共性（任何 Agent 可靠性题都这么开场）**
+
+1. 先讲机制根因（注意力 / 概率采样），再讲现象，不要一上来报解法清单
+2. 答题结构固定：根因 → 类型 → 分层解法 → 兜底 → 代价取舍
+3. 结尾必须点出 “固有特性，不是 bug，只能约束和兜底”
+
+**差异（用来区分题目方向）**
+
+- 漂移题 → 时间维度，控注意力占比（检查点、压缩、重规划）
+- 工具幻觉题 → 动作维度，控结构约束（描述、Schema、必要性）
+- 若追问 “哪个更危险” → 工具幻觉更危险，因为可能产生真实副作用（发错邮件、改错数据）；漂移只浪费时间。
+
+**收尾金句**
+面试官问可靠性，不是要你证明 Agent 不出错，而是看你**知不知道它会怎么错、为什么错、错了怎么兜住**。
+
+
