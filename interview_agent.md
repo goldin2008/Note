@@ -492,3 +492,176 @@ Split it and load on demand. Keep only the most critical baseline rules at the r
 
 
 
+### 中文面试口述版（产品 / Agent 架构视角）
+
+如果做 Agent 产品，就不只是用好 CLAUDE.md，而是一套分层架构设计：
+
+1. **Prompt 按稳定性分层**：长期不变的基线规则、会话级上下文、临时单次指令分开存放，避免稳定规则被压缩丢掉。
+2. **固定工具定义顺序**：保证模型每次看到工具 schema 的结构一致，减少模型理解波动。
+3. **尽量保持会话内工具集合稳定**：不要频繁增删工具，降低模型工具调用出错概率。
+4. **动态运行状态走消息追加**：执行过程里变化的状态增量追加，不反复重传全部历史。
+5. **多模型能力用 Subagent 隔离**：不同模型、不同职责拆成子 Agent，互不干扰，也方便降级。
+6. **工具详情延迟加载**：只在要调用这个工具的时候再传入完整参数说明，减少常驻 token 开销。
+7. **Compact 采用父会话 + 缓存友好分叉**：压缩时保留父会话基线，分叉出新会话，既控制窗口，又保留可回溯历史、提升缓存复用。
+8. **把缓存命中率放进监控指标**：上下文缓存不是锦上添花的优化，是核心链路指标，用来评估整个上下文治理体系好不好。
+
+它不是零散优化点，而是面向稳定、成本、可观测的 Agent 架构清单。
+
+---
+
+### English version（面试口语版）
+
+When building an Agent product, this goes far beyond usage tips — it’s an architecture checklist:
+
+- Tier prompt structures by stability.
+- Keep the order of tool definitions deterministic.
+- Stabilize the tool set within a session as much as possible.
+- Append dynamic runtime state incrementally in messages.
+- Isolate different models and responsibilities with subagents.
+- Lazy-load full tool details only when needed.
+- Run compact via cache-friendly forking from a parent session.
+- Track cache hit rate as a first-class monitoring metric.
+
+These are not random tweaks. They form the core architecture to make the Agent reliable, cost-controlled and observable.
+
+
+一个可靠的 Agent 闭环（loop），至少要包含四块：
+
+1. **清晰、可量化的目标**。不能是模糊描述，比如不说 “优化性能”，而是明确：把接口 P95 延迟从 800ms 降到 300ms 以内，且保持返回结构不变。
+2. **配套可执行工具**。Agent 不能只做思考推理，要具备读源码、跑测试、查看日志、查阅文档、执行脚本的能力。
+3. **自动验证反馈链路**。测试、lint、构建、接口结果、日志差异等输出，都要回流到上下文，供 Agent 判断改动效果。
+4. **明确的停止规则**。定义好成功标准、失败判定，以及哪些场景必须暂停、向人求助。
+
+少了任意一环，这个循环就容易变成 AI 自说自话、自行判断对错，很容易跑偏或者无限循环。
+
+---
+
+### English spoken version
+
+A solid Agent loop requires at least four components:
+First, a concrete, measurable goal. Instead of vague requests like “improve performance”, define it clearly: reduce the API P95 latency from 800ms to under 300ms without changing the response schema.
+
+Second, actionable tools. The Agent should not only reason. It needs access to read code, run tests, inspect logs, look up docs and execute scripts.
+
+Third, a verification feedback loop. Test outputs, lint results, build status, API responses and log diffs must flow back into the context.
+
+Fourth, termination conditions. Define what counts as success, what counts as failure, and when it must pause and ask for human input.
+
+If any piece is missing, the loop degenerates into the Agent guessing whether it is correct on its own.
+
+
+Prompt 工程和 Loop 工程是两回事。
+Prompt 工程侧重怎么写指令：角色、背景、格式、示例、约束，用来控制模型输出长什么样，是第一层基础。
+而 Loop 工程面向可靠完成任务，属于工程设计：任务拆解、上下文管理、工具调用链路、失败反馈、长期规则沉淀、自动化验收、权限管控、成本控制，不再只是文案技巧。
+
+举个修支付回调 bug 的例子：只写 prompt 只会模糊要求 “修好 bug，保证代码质量”；做 Loop 设计会定义查找路径、禁止修改范围、先出方案、自动跑单测、日志回流、高风险点主动暂停。
+一句话区分：**Prompt 工程管模型怎么回答；Loop 工程管任务怎么可靠跑完。**
+
+Claude Code 天然适配这套 Loop 思路，它不只是终端里的大模型聊天，而是封装了一套闭环流程：读取 `CLAUDE.md` 项目规则 → 搜索定位代码 → 读文件 → 生成变更计划 → 修改代码 → 执行命令拿到结果 → 根据报错重试修复 → 通过验证后收尾。
+判断交付质量不靠模型自圆其说，而是靠客观信号：单测、构建结果、回归检查、日志、边界用例。
+
+顺着这个趋势，开发者的工作重心也在转移：过去写业务代码，现在写提示词，未来更多是定义任务目标、验收标准、项目规则、工具契约、权限边界、异常恢复策略、评估指标，搭建 Loop 的骨架。
+
+普通开发者上手不用一步到位，从几件小事起步：
+
+1. 写任务的时候带上验收标准，不只提目标；
+2. 要求 Agent 先定位分析，不要直接修改；
+3. 明确边界与禁止改动范围；
+4. 重复强调的稳定规则沉淀到 `CLAUDE.md`；
+5. 补充测试、lint 这类自动反馈信号，让闭环能自动校验。
+
+Agent 能力越强，越需要工程师定义清楚：**什么才叫做对。**
+
+---
+
+### English interview spoken version
+
+Prompt engineering and loop engineering are not the same.
+
+Prompt engineering focuses on crafting instructions: persona, background, output format, examples and constraints. It controls how the model responds, and it’s only the foundation.
+
+Loop engineering is about reliably delivering the task — it’s real engineering work. It covers task decomposition, context routing, tool invocation, failure feedback, persistent rules, automated validation, permission control and cost management, far beyond copywriting.
+
+Take fixing a payment callback bug as an example. A pure prompt approach would vaguely ask: “Fix this bug and keep good code quality.” A loop-oriented design defines the search path, restricted files, a planning phase, unit test runs, log feedback and hard stops for high-risk changes.
+
+To put it simply:
+**Prompt engineering governs how the model answers. Loop engineering governs how the task gets completed reliably.**
+
+Claude Code fits this loop model well. It is not just a model chat inside a terminal. It implements a native workflow: load project rules from `CLAUDE.md`, search for relevant code, read files, create a change plan, edit code, run commands, iterate on errors from logs, and stop once validation passes.
+We judge deliverables by objective signals: unit tests, build status, regression checks, logs and edge-case coverage, not the model’s own explanation.
+
+This shifts what developers build. We used to write application code; then we started writing prompts. Going forward, we will spend more time defining task goals, acceptance criteria, project rules, tool contracts, permission boundaries, recovery logic and evaluation metrics — the skeleton of the loop.
+
+You don’t need a complex setup to start. Start small:
+
+1. Include acceptance criteria with every task, not just the goal.
+2. Ask the agent to investigate first before making changes.
+3. Enforce clear boundaries and off-limits areas.
+4. Move recurring rules into `CLAUDE.md` instead of repeating them in chat.
+5. Add feedback signals like tests and lint checks so the loop can validate itself.
+
+The more capable agents become, the more critical engineers are to define what “done correctly” means.
+
+
+记住这条工程成熟度演进线：
+`CLAUDE.md → Hooks → Skills → Subagents`
+这不是功能发布顺序，而是能力升级路线：每一层，都是弥补上一层解决不了的短板。
+
+- **CLAUDE.md**：常驻、随时可见的项目说明书。全局规则放根目录，模块规则下沉到子目录。优势是不用反复交代项目约定。但有两个局限：只是自然语言提醒，模型未必一定遵守；全部文档常驻上下文，token 成本高、注意力容易被稀释。
+- **Hooks**：事件驱动的强制拦截点，嵌入 Agent 生命周期，比如 `PreToolUse`、`PostToolUse`、失败回调、结束校验。不是 “提醒模型记得做”，而是到时间点自动执行、校验、拦截、回填结果。Hook 是闸门，保证动作一定会发生。
+- **Skills**：按意图触发的专项流程手册。用来沉淀一类任务的标准做法，按需加载。和 Hook 的区别：Hook 靠事件触发、强制执行；Skill 靠任务意图匹配，交给模型按场景灵活推理完成。
+- **Subagents**：独立隔离的上下文环境，自带独立的系统提示、工具集、权限、模型和 Skills。Skill 是加载到当前会话里复用的方法；Subagent 是新开一条独立链路去探索，只把最终摘要传回主会话。解决单上下文膨胀、约束被压缩、自校验偏误的问题。
+
+一句话区分：
+反复生效的基础约定写 `CLAUDE.md`；必须卡点执行的检查做成 Hook；一类高频流程封装成 Skill；需要独立探索、隔离职责的复杂任务交给 Subagent。
+
+拿支付模块举例：
+`CLAUDE.md` 定义金额规范、禁止改动范围；修改文件后用 Hook 自动跑检查、拦截高危操作；Skill 封装支付风险评审流程；安全、测试、性能评审交给独立 Subagent，主 Agent 汇总结论。
+
+---
+
+### English interview spoken version
+
+We can follow this maturity progression:
+`CLAUDE.md → Hooks → Skills → Subagents`
+This is not the release timeline of features. It is an engineering maturity path — each stage addresses limitations that the previous layer cannot solve.
+
+- **CLAUDE.md** acts as an always-on project reference. Global rules live at the root, while module-specific rules sit in subfolders. The downside: it is just natural-language guidance; the model may not follow it reliably. Also, everything kept in the persistent context adds token overhead and dilutes focus.
+- **Hooks** are event-triggered gates embedded in the Agent lifecycle, such as `PreToolUse`, `PostToolUse`, failure handlers and termination checks. Instead of asking the model to remember, they enforce actions automatically at the right moment.
+- **Skills** are reusable procedural playbooks triggered by task intent. A Hook guarantees an action runs; a Skill provides a standard workflow the model can adapt according to context.
+- **Subagents** run inside isolated contexts with their own system prompts, tools, permissions and skills. A Skill loads logic into the current session; a Subagent executes separately and returns only a summary. This prevents bloating the main context and avoids biased self-review.
+
+To sum up:
+Put persistent project conventions in `CLAUDE.md`; enforce mandatory checks with Hooks; package recurring workflows as Skills; delegate exploratory, independent work to Subagents.
+
+For a payment module example:
+`CLAUDE.md` defines currency rules and restricted paths. Hooks run checks after edits and block risky operations. A Skill encapsulates payment risk review. Separate Subagents handle security, testing and performance checks, while the main Agent aggregates findings.
+
+
+Claude Skill 的官方也提到，它的最佳实践还在持续演进，但方向已经很清晰：
+Skill 不只是一个 markdown 提示词文件，而是一个文件夹包，里面包含流程描述、配套脚本、资源、记忆，并且支持按需加载。
+
+几个核心原则：
+
+1. **单一职责：一个 Skill 只负责一类任务**，不要做成大杂烩，避免意图匹配混乱。
+2. **最有价值的资产是踩过的坑**：异常场景、边界条件、常见失败、降级策略，这些比正常 happy‑path 流程更值钱，是稳定的关键。
+3. **迭代策略：先小再长大**。先把最小可用流程跑通，验证召回和执行稳定之后，再慢慢补充细节、增加分支，不要一开始就写得又大又重。
+
+对比一下：`CLAUDE.md` 是项目常驻基线；Hook 是生命周期强制卡点；Skill 是按需加载、聚焦单一任务、自带配套资源的能力包。
+
+---
+
+### English spoken version
+
+Officially, Claude notes that best practices for Skills are still evolving, but the direction is clear.
+A Skill is not just a single markdown file. It is a folder bundle: with scripts, supporting resources, memory, and on‑demand loading.
+
+Good design rules:
+
+- It should own **one single type of task only**.
+- Its most valuable content is the failure cases and pitfalls, not just the happy‑path steps.
+- Grow incrementally: start small, prove it works reliably, then extend it gradually.
+
+To put it in context: `CLAUDE.md` is the always‑on project baseline. Hooks enforce gates along the lifecycle. A Skill is an on‑demand, task‑focused capability bundle with its own supporting assets.
+
+
