@@ -665,6 +665,8 @@ Good design rules:
 To put it in context: `CLAUDE.md` is the always‑on project baseline. Hooks enforce gates along the lifecycle. A Skill is an on‑demand, task‑focused capability bundle with its own supporting assets.
 
 
+
+
 ## 两个可靠性问题，一条逻辑线
 
 **模型机制（注意力分配 / 概率采样）→ 现象 → 类型 → 分层解法 → 工程兜底**
